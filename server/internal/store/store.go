@@ -98,7 +98,9 @@ func (s *Store) CreateUser(email, passwordHash string, isGuest bool) (int64, err
 	}
 	res, err := s.DB.Exec(
 		`INSERT INTO users (email, password_hash, is_guest) VALUES (?, ?, ?)`,
-		email, passwordHash, g,
+		sql.NullString{String: email, Valid: email != ""},
+		sql.NullString{String: passwordHash, Valid: passwordHash != ""},
+		g,
 	)
 	if err != nil {
 		return 0, err
