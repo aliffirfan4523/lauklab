@@ -25,7 +25,7 @@ test('starts from defaults when storage is empty', () => {
   assert.deepEqual(store.pantry.items, [])
   assert.deepEqual(store.pantry.confirmedStaples, [])
   assert.equal(store.pantry.servings, 2)
-  assert.equal(store.pantry.maxMinutes, 45)
+  assert.equal(store.pantry.maxMinutes, 90)
   assert.deepEqual(store.pantry.equipment, ['frying pan'])
 })
 
@@ -93,7 +93,7 @@ test('drops unknown ids and bad shapes on load', () => {
   assert.deepEqual(store.pantry.items, [{ id: 'garlic', amount: 2, unit: 'clove' }])
   assert.deepEqual(store.pantry.confirmedStaples, ['rice'])
   assert.equal(store.pantry.servings, 2)
-  assert.equal(store.pantry.maxMinutes, 45)
+  assert.equal(store.pantry.maxMinutes, 90)
   assert.deepEqual(store.pantry.equipment, ['wok'])
 })
 
@@ -138,7 +138,7 @@ test('setUnit, updateAmount, setServings, toggleStaple, toggleEquipment and rese
   assert.deepEqual(store.pantry.items, [])
   assert.deepEqual(store.pantry.confirmedStaples, [])
   assert.equal(store.pantry.servings, 2)
-  assert.equal(store.pantry.maxMinutes, 45)
+  assert.equal(store.pantry.maxMinutes, 90)
   assert.deepEqual(store.pantry.equipment, ['frying pan'])
   assert.deepEqual(createPantryStore(storage, ingredients).pantry, store.pantry)
 })

@@ -1,0 +1,80 @@
+# Deploys the lauklab API binary and the built SPA to the production box.
+#
+# Required repository secrets:
+#   SSH_PRIVATE_KEY - ed25519 private key whose public half is in the target
+#                     box's ~/.ssh/authorized_keys for ubuntu@43.134.131.166.
+#                     Must have no passphrase.
+#   (The target host/user are hard-coded below; change if the box moves.)
+#
+# The target box must already have:
+#   - /opt/lauklab-api/ owned by a user that can run the binary
+#   - a systemd unit `lauklab-api` reading env from /opt/lauklab-api/lauklab.env
+#   - Caddy serving /var/www/lauklab/ and reverse-proxying /api to the binary
+#   - rsync and sudo installed
+name: Deploy lauklab
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-lauklab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+      - name: Build API binary
+        working-directory: server
+        run: |
+          go mod tidy
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../lauklab-api .
+
+      - name: Build SPA
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H 43.134.131.166 >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Rsync API binary
+        run: |
+          rsync -avz --chmod=755 \
+            lauklab-api \
+            ubuntu@43.134.131.166:/opt/lauklab-api/lauklab-api
+
+      - name: Rsync SPA
+        run: |
+          rsync -avz --delete \
+            public/ \
+            ubuntu@43.134.131.166:/var/www/lauklab/
+
+      - name: Restart services
+        run: |
+          ssh ubuntu@43.134.131.166 '
+            set -e
+            sudo systemctl restart lauklab-api
+            sudo systemctl reload caddy || sudo systemctl reload nginx || true
+          '

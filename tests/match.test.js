@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { convert, familyOf, toBase } from '../src/lib/units.js'
-import { matchRecipe, matchRecipes } from '../src/lib/match.js'
+import { matchRecipe, matchRecipes, filterByHalal, filterByTags, getStapleDefaults } from '../src/lib/match.js'
 
 const pantry = (overrides = {}) => ({
   items: [],
@@ -72,17 +72,18 @@ test('volume: tbsp need vs ml have', () => {
   assert.equal(short.shortages[0].missing, 1.33)
 })
 
-test('family mismatch lands in unknown and is never ready', () => {
+test('family mismatch is a soft note: present ingredient still counts as ready', () => {
   const result = matchRecipe(
     recipe({ ingredients: [{ id: 'eggs', amount: 3, unit: 'pieces' }] }),
     pantry({ items: [{ id: 'eggs', amount: 100, unit: 'g' }] })
   )
-  assert.equal(result.status, 'extras')
+  assert.equal(result.status, 'ready')
   assert.deepEqual(result.shortages, [])
+  // The mismatch is surfaced for the UI but does not block cooking.
   assert.deepEqual(result.unknown, [
     { id: 'eggs', needed: 3, unit: 'pieces', have: 100, haveUnit: 'g' }
   ])
-  assert.equal(result.coverage, 0)
+  assert.equal(result.coverage, 1)
 })
 
 test('missing ingredient → shortage with have 0', () => {
@@ -145,43 +146,137 @@ test('maxMinutes blocks the recipe', () => {
   assert.deepEqual(result.blocked.map((b) => b.reason), ['maxMinutes'])
 })
 
-test('equipment blocks the recipe', () => {
+test('equipment mismatch surfaces a warning but does not block', () => {
   const result = matchRecipe(
     recipe({ equipment: 'oven' }),
     pantry({ equipment: ['frying pan'] })
   )
-  assert.equal(result.status, 'blocked')
-  assert.deepEqual(result.blocked.map((b) => b.reason), ['equipment'])
+  assert.equal(result.status, 'ready')
+  assert.deepEqual(result.blocked.map((b) => b.reason), [])
+  assert.deepEqual(result.equipmentWarning.map((b) => b.reason), ['equipment'])
 })
 
-test('servings blocks the recipe', () => {
+test('servings no longer blocks: 4-serving recipe matches a 2-serving pantry', () => {
   const result = matchRecipe(
-    recipe({ servings: 4 }),
-    pantry({ servings: 2 })
+    recipe({ servings: 4, ingredients: [{ id: 'rice', amount: 400, unit: 'g' }] }),
+    pantry({ servings: 2, items: [{ id: 'rice', amount: 400, unit: 'g' }] })
   )
-  assert.equal(result.status, 'blocked')
-  assert.deepEqual(result.blocked.map((b) => b.reason), ['servings'])
+  assert.equal(result.status, 'ready')
+  assert.deepEqual(result.blocked.map((b) => b.reason), [])
 })
 
-test('matchRecipes sorts ready, extras, blocked, then coverage, shortages, id', () => {
-  const recipes = [
-    recipe({ id: 'z-blocked', minutes: 90 }),
-    recipe({ id: 'b-ready' }),
-    recipe({ id: 'a-extras-two', ingredients: [
-      { id: 'x', amount: 1, unit: 'g' },
-      { id: 'y', amount: 1, unit: 'g' }
-    ] }),
-    recipe({ id: 'c-extras-one', ingredients: [{ id: 'x', amount: 1, unit: 'g' }] }),
-    recipe({ id: 'a-ready' })
+test('optional line is surfaced and excluded from coverage', () => {
+  const result = matchRecipe(
+    recipe({
+      ingredients: [
+        { id: 'rice', amount: 400, unit: 'g' },
+        { id: 'spring-onion', amount: 1, unit: 'piece', optional: true }
+      ]
+    }),
+    pantry({ items: [{ id: 'rice', amount: 400, unit: 'g' }] })
+  )
+  assert.equal(result.status, 'ready')
+  assert.equal(result.coverage, 1)
+  assert.deepEqual(result.optional, [{ id: 'spring-onion', amount: 1, unit: 'piece' }])
+})
+
+test('unit taste is optional', () => {
+  const result = matchRecipe(
+    recipe({
+      ingredients: [
+        { id: 'salt', amount: 1, unit: 'taste' },
+        { id: 'rice', amount: 400, unit: 'g' }
+      ]
+    }),
+    pantry({ items: [{ id: 'rice', amount: 200, unit: 'g' }] })
+  )
+  assert.equal(result.status, 'extras')
+  assert.equal(result.coverage, 0)
+  assert.equal(result.shortages[0].id, 'rice')
+  assert.deepEqual(result.optional, [{ id: 'salt', amount: 1, unit: 'taste' }])
+})
+
+test('all-optional recipe is ready with coverage 1', () => {
+  const result = matchRecipe(
+    recipe({
+      ingredients: [
+        { id: 'salt', amount: 1, unit: 'taste' },
+        { id: 'chili', amount: 0, unit: 'piece' }
+      ]
+    }),
+    pantry()
+  )
+  assert.equal(result.status, 'ready')
+  assert.equal(result.coverage, 1)
+  assert.equal(result.optional.length, 2)
+})
+
+test('coverage excludes optional lines from the denominator', () => {
+  const result = matchRecipe(
+    recipe({
+      ingredients: [
+        { id: 'a', amount: 1, unit: 'g' },
+        { id: 'b', amount: 1, unit: 'g' },
+        { id: 'garnish', amount: 1, unit: 'piece', optional: true }
+      ]
+    }),
+    pantry({ items: [{ id: 'a', amount: 1, unit: 'g' }] })
+  )
+  // 1 of 2 required satisfied → 0.5, the optional line does not dilute.
+  assert.equal(result.coverage, 0.5)
+})
+
+test('filterByHalal respects pantry.showHalalOnly', () => {
+  const results = [
+    { recipeId: 'a', halal: 'halal', status: 'ready' },
+    { recipeId: 'b', halal: 'haram', status: 'ready' },
+    { recipeId: 'c', halal: 'ambiguous', status: 'extras' }
   ]
-  const sorted = matchRecipes(recipes, pantry()).map((r) => r.recipeId)
-  assert.deepEqual(sorted, [
-    'a-ready',
-    'b-ready',
-    'c-extras-one',
-    'a-extras-two',
-    'z-blocked'
-  ])
+  assert.deepEqual(filterByHalal(results, pantry()).map((r) => r.recipeId), ['a', 'b', 'c'])
+  assert.deepEqual(filterByHalal(results, pantry({ showHalalOnly: true })).map((r) => r.recipeId), ['a'])
+})
+
+test('matchRecipes skips non-halal when showHalalOnly', () => {
+  const recipes = [
+    recipe({ id: 'a', halal: 'halal' }),
+    recipe({ id: 'b', halal: 'haram' })
+  ]
+  const out = matchRecipes(recipes, pantry({ showHalalOnly: true }))
+  assert.deepEqual(out.map((r) => r.recipeId), ['a'])
+})
+
+test('filterByTags boosts matching-tag recipes within their status group', () => {
+  const results = [
+    { recipeId: 'plain', status: 'ready' },
+    { recipeId: 'tagged', status: 'ready', tags: ['ayam'] },
+    { recipeId: 'other', status: 'ready', tags: ['ikan'] }
+  ]
+  const boosted = filterByTags(results, pantry({ preferredTags: ['ayam'] }))
+  assert.equal(boosted[0].recipeId, 'tagged')
+  assert.equal(boosted.length, 3)
+  // No preferredTags → original order preserved.
+  const untouched = filterByTags(results, pantry())
+  assert.deepEqual(untouched.map((r) => r.recipeId), ['plain', 'tagged', 'other'])
+})
+
+test('matchRecipes boosts tag-matching recipes first within status', () => {
+  const recipes = [
+    recipe({ id: 'plain', tags: [] }),
+    recipe({ id: 'fav', tags: ['pedas'] })
+  ]
+  const out = matchRecipes(recipes, pantry({ preferredTags: ['pedas'] }))
+  assert.equal(out[0].recipeId, 'fav')
+})
+
+test('getStapleDefaults returns ids of staple ingredients', () => {
+  const ingredients = [
+    { id: 'salt', isStaple: true },
+    { id: 'rice', isStaple: false },
+    { id: 'oil', isStaple: true },
+    { id: 'kangkung', isStaple: false }
+  ]
+  assert.deepEqual(getStapleDefaults(ingredients), ['salt', 'oil'])
+  assert.deepEqual(getStapleDefaults([]), [])
 })
 
 test('inputs are not mutated', () => {

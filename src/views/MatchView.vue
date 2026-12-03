@@ -1,12 +1,14 @@
 <script setup>
-import { computed, inject } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { recipes } from '../data/recipes.js'
 import { useMatch } from '../composables/useMatch.js'
+import { formatAmount } from '../lib/scale.js'
 
 const pantry = inject('pantry')
 const { results } = useMatch(pantry)
 
 const nameOf = id => pantry.nameOf(id)
+const recipeById = id => recipes.find(recipe => recipe.id === id)
 
 const groups = computed(() => {
   const by = { ready: [], extras: [], blocked: [] }
@@ -15,6 +17,73 @@ const groups = computed(() => {
   }
   return by
 })
+
+
+const availableTags = computed(() => {
+  const seen = new Set()
+  for (const recipe of recipes) {
+    for (const tag of recipe.tags ?? []) seen.add(tag)
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b))
+})
+
+const isPreferred = tag => pantry.pantry.preferredTags.includes(tag)
+
+// Required lines satisfied, shown as "N of M ingredients" on each card.
+function coverageText (result) {
+  const recipe = recipeById(result.recipeId)
+  if (!recipe) return { have: 0, total: 0 }
+  const shortageIds = new Set(result.shortages.map(s => s.id))
+  const lines = [...(recipe.ingredients ?? []), ...(recipe.extras ?? [])].filter(
+    line => !(line.optional === true || line.unit === 'taste' || line.amount == null || line.amount === 0)
+  )
+  if (lines.length === 0) return { have: 0, total: 0, allOptional: true }
+  // A unit-mismatch (`unknown`) is satisfied — the ingredient is on hand, just in
+  // incomparable units (matches the engine). Only shortages count as "not have".
+  const have = lines.filter(line => !shortageIds.has(line.id)).length
+  return { have, total: lines.length }
+}
+
+const halalLabel = {
+  halal: 'Halal',
+  ambiguous: 'Halal unclear',
+  haram: 'Contains non-halal',
+}
+
+// Shortage rows to hand to the shopping list: group by id, keep the largest
+// missing amount per unit, so repeated cards don't double-count.
+function shortageItems (result) {
+  const byId = new Map()
+  for (const shortage of result.shortages) {
+    const amount = shortage.missing ?? shortage.needed
+    const prev = byId.get(shortage.id)
+    if (!prev || amount > prev.amount) {
+      byId.set(shortage.id, { id: shortage.id, amount, unit: shortage.unit })
+    }
+  }
+  return [...byId.values()]
+}
+
+const justAdded = ref('')
+let confirmTimer = null
+function addShortages (result) {
+  const items = shortageItems(result)
+  if (items.length === 0) return
+  pantry.addToShoppingList(items)
+  const recipe = recipeById(result.recipeId)
+  justAdded.value = `${items.length} item${items.length === 1 ? '' : 's'} from ${recipe?.name ?? 'recipe'} added to shopping list`
+  clearTimeout(confirmTimer)
+  confirmTimer = setTimeout(() => { justAdded.value = '' }, 3000)
+}
+
+const justFaved = ref('')
+let faveTimer = null
+function toggleFavourite (id) {
+  pantry.toggleFavourite(id)
+  justFaved.value = pantry.isFavourite(id) ? 'Saved to favourites' : 'Removed from favourites'
+  clearTimeout(faveTimer)
+  faveTimer = setTimeout(() => { justFaved.value = '' }, 2500)
+}
 
 const total = recipes.length
 const fromPantry = computed(
@@ -36,10 +105,9 @@ const statusLabel = {
   blocked: 'Outside your current settings',
 }
 
-// Missing amount for a shortage: what's still needed, in the recipe's unit.
 function missingText (shortage) {
   const amount = shortage.missing ?? shortage.needed
-  return `${amount} ${shortage.unit}`
+  return `${formatAmount(amount, shortage.unit)} ${shortage.unit}`.trim()
 }
 
 function blockedText (reason) {
@@ -53,7 +121,9 @@ function blockedText (reason) {
   return reason.detail
 }
 
-const recipeById = id => recipes.find(recipe => recipe.id === id)
+function isScaled (recipe) {
+  return pantry.pantry.servings !== recipe.servings
+}
 </script>
 
 <template>
@@ -68,6 +138,36 @@ const recipeById = id => recipes.find(recipe => recipe.id === id)
         {{ fromPantry }} of {{ total }} recipes need nothing extra right now.
       </p>
     </header>
+
+    <section class="filters" aria-labelledby="filters-heading">
+      <h2 id="filters-heading" class="sr-only">Filters</h2>
+      <label class="toggle">
+        <input
+          type="checkbox"
+          :checked="pantry.pantry.showHalalOnly"
+          @change="pantry.setShowHalalOnly($event.target.checked)"
+        />
+        <span>Halal only</span>
+      </label>
+      <div class="tag-block" v-if="availableTags.length > 0">
+        <p class="tag-hint">Prefer these tags — matching recipes float to the top.</p>
+        <div class="chip-list" role="group" aria-label="Preferred tags">
+          <button
+            v-for="tag in availableTags"
+            :key="tag"
+            type="button"
+            class="chip"
+            :class="{ active: isPreferred(tag) }"
+            :aria-pressed="isPreferred(tag)"
+            @click="pantry.togglePreferredTag(tag)"
+          >{{ tag }}</button>
+        </div>
+      </div>
+    </section>
+
+    <p v-if="justAdded || justFaved" class="flash" aria-live="polite" role="status">
+      {{ justAdded || justFaved }}
+    </p>
 
     <section v-if="isEmpty" class="empty" aria-labelledby="empty-title">
       <h2 id="empty-title">Your pantry is empty</h2>
@@ -89,14 +189,30 @@ const recipeById = id => recipes.find(recipe => recipe.id === id)
         <ul class="cards">
           <li v-for="result in groups[status]" :key="result.recipeId" class="card" :class="`card-${result.status}`">
             <article>
-              <h3 class="card-name">
-                <a :href="`#/app/recipe/${result.recipeId}`">{{ recipeById(result.recipeId).name }}</a>
-              </h3>
+              <div class="card-top">
+                <h3 class="card-name">
+                  <a :href="`#/app/recipe/${result.recipeId}`">{{ recipeById(result.recipeId).name }}</a>
+                </h3>
+                <button
+                  type="button"
+                  class="fave"
+                  :class="{ on: pantry.isFavourite(result.recipeId) }"
+                  :aria-pressed="pantry.isFavourite(result.recipeId)"
+                  :aria-label="pantry.isFavourite(result.recipeId) ? 'Remove from favourites' : 'Save to favourites'"
+                  @click="toggleFavourite(result.recipeId)"
+                >{{ pantry.isFavourite(result.recipeId) ? '★' : '☆' }}</button>
+              </div>
               <p class="card-version">{{ recipeById(result.recipeId).version }}</p>
               <p class="card-meta">
                 {{ recipeById(result.recipeId).minutes }} min ·
-                serves {{ recipeById(result.recipeId).servings }} ·
+                serves {{ recipeById(result.recipeId).servings }}
+                <span v-if="isScaled(recipeById(result.recipeId))" class="scaled">(scaled to {{ pantry.pantry.servings }})</span>
+                ·
                 {{ recipeById(result.recipeId).equipment }}
+              </p>
+              <p class="badges">
+                <span class="badge" :class="`badge-${result.halal}`">{{ halalLabel[result.halal] ?? 'Halal status not set' }}</span>
+                <span class="badge badge-count">{{ coverageText(result).allOptional ? 'Optional extras only' : coverageText(result).have + ' of ' + coverageText(result).total + ' ingredients' }}</span>
               </p>
               <p class="card-fit">{{ recipeById(result.recipeId).fit }}</p>
               <p class="availability" :class="{ 'needs-extra': result.status === 'extras' }">
@@ -116,6 +232,12 @@ const recipeById = id => recipes.find(recipe => recipe.id === id)
                     amount unclear — check your kitchen
                   </li>
                 </ul>
+                <button
+                  v-if="result.shortages.length > 0"
+                  type="button"
+                  class="button small"
+                  @click="addShortages(result)"
+                >Add {{ shortageItems(result).length }} missing to shopping list</button>
               </div>
 
               <div v-if="result.status === 'blocked'" class="detail">
@@ -137,6 +259,11 @@ const recipeById = id => recipes.find(recipe => recipe.id === id)
           </li>
         </ul>
       </section>
+
+      <nav class="quick-links" aria-label="Shopping and saved recipes">
+        <a class="text-link" href="#/app/shopping">View shopping list ({{ pantry.shoppingList.length }})</a>
+        <a class="text-link" href="#/app/favourites">View saved recipes ({{ pantry.favourites.length }})</a>
+      </nav>
     </template>
   </div>
 </template>
@@ -147,6 +274,14 @@ const recipeById = id => recipes.find(recipe => recipe.id === id)
 .constraints { color: var(--muted); margin-top: .75rem; }
 .constraints .text-link { margin-left: .5rem; }
 .coverage { color: var(--ink); font-weight: 600; margin-top: .5rem; }
+.filters { border: 1px solid var(--border); border-radius: 12px; background: var(--paper); padding: 1.2rem 1.5rem; display: grid; gap: 1rem; }
+.toggle { display: inline-flex; align-items: center; gap: .6rem; font-weight: 600; cursor: pointer; }
+.toggle input { width: 1.15rem; height: 1.15rem; accent-color: var(--primary); }
+.tag-hint { color: var(--muted); font-size: .875rem; margin: 0 0 .5rem; }
+.chip-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+.chip { min-height: 40px; padding: .3rem .85rem; border: 1px solid var(--border); border-radius: 999px; background: var(--wash); color: var(--ink); font: inherit; font-size: .875rem; cursor: pointer; }
+.chip.active { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.flash { border-radius: 8px; background: var(--wash); color: var(--ink); font-weight: 600; padding: .6rem .9rem; }
 .empty { border: 1px solid var(--border); border-radius: 12px; background: var(--paper); padding: 1.7rem; display: grid; gap: 1rem; justify-items: start; }
 .empty h2 { color: var(--green); font-size: 1.4rem; letter-spacing: -.02em; }
 .empty .button { margin-top: .5rem; }
@@ -161,20 +296,32 @@ const recipeById = id => recipes.find(recipe => recipe.id === id)
 .card-extras { border-left-color: var(--orange); }
 .card-blocked { border-left-color: var(--divider); }
 .card article { display: grid; gap: .55rem; }
+.card-top { display: flex; align-items: start; justify-content: space-between; gap: .75rem; }
 .card-name { font-size: 1.6rem; letter-spacing: -.025em; line-height: 1.15; color: var(--green); }
 .card-name a { color: inherit; text-decoration: none; }
 .card-name a:hover { text-decoration: underline; }
+.fave { flex: 0 0 auto; min-width: 48px; min-height: 48px; border: 1px solid var(--border); border-radius: 8px; background: var(--wash); color: var(--ink); font-size: 1.25rem; cursor: pointer; }
+.fave.on { color: var(--orange); border-color: var(--orange); }
 .card-version { color: var(--muted); font-size: .875rem; }
 .card-meta { color: var(--muted); font-size: .875rem; border-bottom: 1px solid var(--divider); padding-bottom: .6rem; }
+.scaled { color: var(--orange); font-weight: 600; }
+.badges { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; }
+.badge { display: inline-flex; align-items: center; min-height: 28px; padding: .15rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .02em; border: 1px solid var(--divider); color: var(--muted); background: var(--wash); }
+.badge-halal { color: var(--green); border-color: var(--green); }
+.badge-ambiguous { color: var(--orange); border-color: var(--orange); }
+.badge-haram { color: var(--muted); border-style: dashed; }
+.badge-count { color: var(--ink); }
 .card-fit { color: var(--ink); font-size: 1rem; margin-top: .2rem; }
 .card .availability { margin-top: .3rem; }
 .detail { display: grid; gap: .5rem; }
 .detail-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; font-size: .95rem; }
 .detail-list li { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ing-name { font-weight: 600; }
-.unknown-list { color: var(--muted); }
-.blocked-list { color: var(--muted); }
+.unknown-list, .blocked-list { color: var(--muted); }
+.button.small { min-height: 40px; padding: .4rem 1rem; font-size: .9rem; justify-self: start; }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-top: .5rem; }
 .card-actions .text-link { color: var(--primary); }
 .source { display: inline-flex; align-items: center; min-height: 48px; font-size: .875rem; color: var(--muted); }
+.quick-links { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.quick-links .text-link { color: var(--primary); font-weight: 600; }
 </style>

@@ -6,7 +6,9 @@ export const UNIT_FAMILY = {
   ml: 'volume', l: 'volume', tsp: 'volume', tbsp: 'volume', cup: 'volume',
   piece: 'count', pieces: 'count', egg: 'count', eggs: 'count',
   clove: 'count', cloves: 'count', tomato: 'count', tomatoes: 'count',
-  bunch: 'count', stick: 'count', can: 'count'
+  bunch: 'count', stick: 'count', can: 'count',
+  leaf: 'count', pinch: 'count', taste: 'count', cm: 'count',
+  biji: 'count', helai: 'count', ulas: 'count', senduk: 'count'
 }
 
 const TO_BASE = {

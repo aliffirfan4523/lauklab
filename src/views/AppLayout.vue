@@ -1,5 +1,5 @@
 <script setup>
-import { defineAsyncComponent, provide } from 'vue'
+import { defineAsyncComponent, provide, onMounted } from 'vue'
 import PantryView from './PantryView.vue'
 import { createHashRouter } from '../router.js'
 import { createPantryStore } from '../store/pantry.js'
@@ -7,17 +7,24 @@ import { ingredients } from '../data/ingredients.js'
 
 const MatchView = defineAsyncComponent(() => import('./MatchView.vue'))
 const RecipeView = defineAsyncComponent(() => import('./RecipeView.vue'))
+const ShoppingView = defineAsyncComponent(() => import('./ShoppingView.vue'))
+const FavouritesView = defineAsyncComponent(() => import('./FavouritesView.vue'))
 
 const router = createHashRouter([
   { path: '/app', component: PantryView },
   { path: '/app/pantry', component: PantryView },
   { path: '/app/match', component: MatchView },
   { path: '/app/recipe/:id', component: RecipeView },
+  { path: '/app/shopping', component: ShoppingView },
+  { path: '/app/favourites', component: FavouritesView },
 ])
 router.start()
 
 const pantryStore = createPantryStore(window.localStorage, ingredients)
 provide('pantry', pantryStore)
+
+// First-run: pre-tick common staples so matching has something to work with.
+onMounted(() => { pantryStore.seedStaples(ingredients) })
 
 const currentRoute = router.current
 function isActive (path) {
@@ -34,6 +41,8 @@ function isActive (path) {
         <nav class="app-nav" aria-label="App">
           <a href="#/app/pantry" :aria-current="isActive('/app/pantry') ? 'page' : undefined">Pantry</a>
           <a href="#/app/match" :aria-current="isActive('/app/match') ? 'page' : undefined">Meals</a>
+          <a href="#/app/shopping" :aria-current="isActive('/app/shopping') ? 'page' : undefined">Shopping</a>
+          <a href="#/app/favourites" :aria-current="isActive('/app/favourites') ? 'page' : undefined">Saved</a>
         </nav>
       </div>
       <p v-if="currentRoute.params.id" class="breadcrumb shell">

@@ -1,4 +1,5 @@
 <script setup>
+
 import { computed, inject, ref } from 'vue'
 import { UNIT_FAMILY } from '../lib/units.js'
 import { EQUIPMENT } from '../store/pantry.js'
@@ -104,12 +105,41 @@ const unitsByFamily = UNIT_FAMILIES.map(family => ({
   family,
   units: Object.entries(UNIT_FAMILY).filter(([, value]) => value === family).map(([name]) => name),
 }))
+
+// --- seed basics + halal preference ----------------------------------------
+const showSeed = computed(() => pantry.pantry.items.length < 5)
+function seed () {
+  const seeded = pantry.seedStaples(ingredients)
+  seedMessage.value = seeded
+    ? `Added ${getStapleDefaults(ingredients).length} common staples you can confirm below.`
+    : 'Your staples list is already set — nothing to add.'
+}
+
+const halalInfo = 'Filters recipe suggestions to ones flagged halal. This is an automatic flag from the recipe data, not a certification.'
 </script>
 
 <template>
   <div class="pantry">
     <h1>My pantry</h1>
     <p class="lede">Keep your kitchen's staples here so meals can be matched to what you actually have. Nothing leaves this device.</p>
+
+    <!-- Preferences -->
+    <section class="card" aria-labelledby="prefs-heading">
+      <h2 id="prefs-heading">Preferences</h2>
+      <label class="toggle">
+        <input
+          type="checkbox"
+          :checked="pantry.pantry.showHalalOnly"
+          @change="pantry.setShowHalalOnly($event.target.checked)"
+        />
+        <span>Halal only</span>
+      </label>
+      <p class="hint">{{ halalInfo }}</p>
+      <div v-if="showSeed" class="seed">
+        <button type="button" class="button" @click="seed">I have the basics</button>
+        <p v-if="seedMessage" class="hint" aria-live="polite" role="status">{{ seedMessage }}</p>
+      </div>
+    </section>
 
     <!-- Constraints -->
     <section class="card" aria-labelledby="constraints-heading">
@@ -208,6 +238,7 @@ const unitsByFamily = UNIT_FAMILIES.map(family => ({
               <div class="row-name">
                 <span class="name">{{ item.entry.name }}</span>
                 <span v-if="item.entry.alias" class="alias">{{ item.entry.alias }}</span>
+                <span v-if="item.entry.halal === 'haram'" class="warn">non-halal</span>
               </div>
               <div class="row-edit">
                 <label class="sr-only" :for="'amount-' + item.id">Amount of {{ item.entry.name }}</label>
@@ -286,4 +317,9 @@ input, select { min-height: 48px; padding: .5rem .7rem; font: inherit; color: va
 .row-edit input { width: 6rem; }
 .row-edit select { width: 8rem; }
 .staples { border-top: 1px solid var(--divider); padding-top: 1rem; display: grid; gap: .5rem; }
+.toggle { display: inline-flex; align-items: center; gap: .6rem; font-weight: 600; cursor: pointer; }
+.toggle input { width: 1.15rem; height: 1.15rem; accent-color: var(--primary); }
+.seed { display: grid; gap: .5rem; justify-items: start; }
+.warn { display: inline-flex; align-items: center; min-height: 24px; padding: .05rem .5rem; border-radius: 999px; border: 1px dashed var(--muted); color: var(--muted); font-size: .7rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+
 </style>

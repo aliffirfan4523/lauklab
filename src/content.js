@@ -130,12 +130,12 @@ export const copy = {
     steps: [
       { title: 'Tell us what you have.', description: 'Enter ingredients in English or Malay, check the interpreted names, and confirm quantities and staples.' },
       { title: 'Set the practical details.', description: 'Your cooking time, servings, and the equipment in your kitchen.' },
-      { title: 'Choose from three meal ideas.', description: 'Compare what you can cook now with what needs a few extras.' },
+      { title: 'Choose from the meals that fit.', description: 'Compare what you can cook now with what needs a few extras.' },
     ],
   },
   preview: {
     label: 'Malaysian meals', title: 'Familiar meals. A clearer plan.',
-    description: 'Start with nasi goreng kampung, mee goreng mamak, or bihun goreng. Compare quantities and extra ingredients before choosing a meal.',
+    description: 'Start with familiar Malaysian home dishes — nasi goreng, mee goreng, bihun goreng and more. Compare quantities and extra ingredients before choosing a meal.',
     note: 'LaukLab kitchen versions inspired by the recipes linked below. Times include preparation; mee goreng uses a potato that is already boiled. Adjust heat and seasoning to your taste.',
     usedTitle: 'From your pantry', extraTitle: 'Extra ingredients',
     readyLabel: 'You have the ingredients', extraLabel: 'Needs a few extra ingredients',
@@ -145,10 +145,10 @@ export const copy = {
     label: 'Planned capabilities', title: 'A focused first version.',
     description: 'The closed beta focuses on the everyday journey from a confirmed pantry to a meal you can cook.',
     features: [
-      { name: 'Three meals that fit', description: 'Match curated recipes to confirmed quantities, time, servings, and equipment. Show shortages before you choose.' },
+      { name: 'Meals that fit', description: 'Match curated recipes to confirmed quantities, time, and equipment. Show shortages before you choose, and scale servings to your table.' },
       { name: 'English and Malay ingredient input', description: 'Review ingredient names before saving them. The planned interface starts in English.' },
       { name: 'Clear cooking steps', description: 'Follow a recipe step by step, then review pantry deductions before applying them.' },
-      { name: 'Save meals to cook again', description: 'Keep useful recipes close without making an account a requirement for getting started.' },
+      { name: 'Save meals and shop for extras', description: 'Keep useful recipes close and turn missing ingredients into a shopping list — without making an account a requirement for getting started.' },
     ],
     status: 'Beta focus',
   },
@@ -189,8 +189,8 @@ export const copy = {
       { question: 'Can I join the beta?', answer: 'LaukLab is currently in closed beta testing. Public registration is not open yet. You can explore the app screens and recipes on this page.' },
       { question: 'How are the recipes chosen?', answer: 'Start with familiar Malaysian meals and clear ingredient quantities. Each kitchen version links to its recipe inspiration. Your pantry, servings, time, and equipment guide the choice.' },
       { question: 'Is the project focused on Malaysian cooking?', answer: 'Yes. We’re designing it for adult home cooks in Malaysia, especially people cooking simple weekday meals for one or two.' },
-      { question: 'Which features are still planned?', answer: 'Pantry quantities, English and Malay ingredient input, curated matching, guided cooking, and saved recipes are planned for a first version. Weekly planning and combined shopping lists will follow only if pilot feedback supports them.' },
-      { question: 'Can I rely on it for dietary or medical advice?', answer: 'The project is not intended to provide medical or nutritional advice. We do not claim allergen safety, halal certification, or suitability for medical diets.' },
+      { question: 'Which features are included?', answer: 'Pantry quantities, English and Malay ingredient input, curated matching, guided cooking, saved recipes, serving scaling, a shopping list for missing items, and a halal filter are included in this version. Weekly planning will follow only if pilot feedback supports it.' },
+      { question: 'Can I rely on it for dietary or medical advice?', answer: 'The project is not intended to provide medical or nutritional advice. We do not claim allergen safety, halal certification, or suitability for medical diets. The halal flag is an automated guide based on ingredients, not a certification.' },
     ],
   },
   appPreview: {

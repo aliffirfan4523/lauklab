@@ -1,4 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises'
+import { ADDITIONS } from './recipe-mappings.mjs'
 
 const VOCABULARY = new URL('../research/normalized/vocabulary.json', import.meta.url)
 const OUTPUT = new URL('../src/data/ingredients.js', import.meta.url)
@@ -105,7 +106,15 @@ const TABLE = [
   { id: 'white-pepper', name: 'White pepper', alias: 'White pepper', group: 'Staples', from: ['white-pepper'] },
   { id: 'yam', name: 'Yam', alias: 'Yam', group: 'Produce', from: ['yam'] },
   { id: 'yeast', name: 'Yeast', alias: 'Yeast', group: 'Staples', from: ['yeast'] },
+  { id: 'lemongrass', name: 'Lemongrass', alias: 'Serai', group: 'Produce', from: [] },
 ]
+
+// Rows introduced by the recipe compiler (scripts/build-recipes.mjs) that have no
+// research canonical; appended here so both scripts agree on the canonical set.
+const existingIds = new Set(TABLE.map((entry) => entry.id))
+for (const entry of ADDITIONS) {
+  if (!existingIds.has(entry.id)) TABLE.push(entry)
+}
 
 const GROUPS = new Set(['Produce', 'Proteins', 'Staples'])
 
@@ -129,16 +138,41 @@ for (const entry of TABLE) {
     covered.add(source)
   }
 }
-if (TABLE.length < 60 || TABLE.length > 90) {
-  throw new Error(`Ingredient table should contain 60-90 entries, got ${TABLE.length}`)
+if (TABLE.length < 80 || TABLE.length > 180) {
+  throw new Error(`Ingredient table should contain 80-180 entries, got ${TABLE.length}`)
 }
+
+// Halal status. Only pork-derived and alcohol-bearing ingredients are haram;
+// everything else (including seafood-derived belacan / ikan bilis) is halal.
+const HARAM = new Set(['pork', 'lard', 'shaoxing-wine', 'cooking-wine', 'bacon', 'chinese-sausage'])
+
+// Malaysian household staples (from the research pantry) — surfaced for the
+// "what do you have at home?" onboarding flow.
+const STAPLES = new Set([
+  'salt', 'sugar', 'cooking-oil', 'garlic', 'shallot', 'egg', 'water',
+  'soy-sauce', 'sweet-soy-sauce', 'oyster-sauce', 'fish-sauce', 'chili-paste',
+  'white-pepper', 'black-pepper', 'belacan', 'cooked-rice', 'rice',
+  'wheat-noodle', 'coconut-milk', 'turmeric', 'lemongrass', 'ginger',
+  'tamarind', 'tomato-sauce', 'chili-sauce',
+])
 
 // Research ids that are neither mapped nor dropped are out of scope for now: the starter
 // pantry only needs Malaysian cooking staples, not mooncake or herbal-soup specials.
 const ingredients = [...TABLE].sort((a, b) => a.id.localeCompare(b.id))
 const lines = ingredients.map(
-  ({ id, name, alias, group }) =>
-    `  { id: ${quote(id)}, name: ${quote(name)}, alias: ${quote(alias)}, group: ${quote(group)} },`,
+  ({ id, name, alias, group }) => {
+    const halal = HARAM.has(id) ? 'haram' : 'halal'
+    const isStaple = STAPLES.has(id)
+    const parts = [
+      `id: ${quote(id)}`,
+      `name: ${quote(name)}`,
+      `alias: ${quote(alias)}`,
+      `group: ${quote(group)}`,
+      `halal: ${quote(halal)}`,
+      `isStaple: ${isStaple}`,
+    ]
+    return `  { ${parts.join(', ')} },`
+  },
 )
 
 const output = [

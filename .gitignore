@@ -31,3 +31,7 @@ public/
 
 # Recipe-site research (tool + large dataset, not product code)
 research/
+
+# Python build artifacts
+__pycache__/
+*.pyc
