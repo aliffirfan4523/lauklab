@@ -28,3 +28,6 @@ public/
 *.njsproj
 *.sln
 *.sw?
+
+# Recipe-site research (tool + large dataset, not product code)
+research/
