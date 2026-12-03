@@ -3,6 +3,8 @@ export const project = { name: 'lauklab', brand: 'Chiai' }
 export const metadata = {
   title: project.name + ' by ' + project.brand + ' | Closed beta testing',
   description: 'LaukLab by Chiai is currently in closed beta testing. Explore the app and Malaysian meals built around your pantry.',
+  url: 'https://lauklab.web.app/',
+  imageAlt: 'A plate of nasi goreng kampung, Malaysian village-style fried rice',
 }
 
 export const kitchen = {
